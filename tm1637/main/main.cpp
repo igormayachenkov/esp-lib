@@ -38,7 +38,7 @@ static void blink_led(void)
 }
 
 extern "C" void app_main(void){
-    TM1637 display(GPIO_NUM_2, GPIO_NUM_4);
+    TM1637 display(GPIO_NUM_2, GPIO_NUM_15);
 
     /* Configure the peripheral according to the LED type */
     configure_led();
