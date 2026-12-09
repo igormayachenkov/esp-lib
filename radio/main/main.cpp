@@ -6,13 +6,13 @@
 #include "driver/gpio.h"
 #include "esp_log.h"
 #include "rom/ets_sys.h"
+#include "radio.h"
 
 static const char *TAG = "main";
 
 static gpio_num_t ERROR_GPIO = GPIO_NUM_32;
 static gpio_num_t BLINK_GPIO = GPIO_NUM_33;
 static gpio_num_t POWER_GPIO = GPIO_NUM_13;
-
 
 extern "C" void app_main(void)
 {
@@ -29,13 +29,23 @@ extern "C" void app_main(void)
     gpio_set_level(BLINK_GPIO, 0);
     gpio_set_level(POWER_GPIO, 0);
 
+    // RADIO
+    Radio radio("radio");
+    try{
+        radio.init(
+            1, // core ID
+            10 // task prio
+        );
+    }catch(Radio::Error e){
+        ESP_LOGE(TAG, "Radio initialization error: %d", e);
+    }
+
     // LOOP
     ESP_LOGW(TAG, "******************** START LOOP ********************");
     for(int i=1;;i++){
         ESP_LOGI(TAG, "%d) loop", i);
     
         gpio_set_level(BLINK_GPIO, i%2);
-
 
         vTaskDelay( 2000 / portTICK_PERIOD_MS );
     }
