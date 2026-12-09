@@ -1,0 +1,43 @@
+#include <cstdio>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "freertos/idf_additions.h"
+#include "freertos/queue.h"
+#include "driver/gpio.h"
+#include "esp_log.h"
+#include "rom/ets_sys.h"
+
+static const char *TAG = "main";
+
+static gpio_num_t ERROR_GPIO = GPIO_NUM_32;
+static gpio_num_t BLINK_GPIO = GPIO_NUM_33;
+static gpio_num_t POWER_GPIO = GPIO_NUM_13;
+
+
+extern "C" void app_main(void)
+{
+    ESP_LOGW(TAG, "********************   INIT   ********************");
+
+    // CONFIGURE LEDS
+    gpio_reset_pin(ERROR_GPIO);
+    gpio_reset_pin(BLINK_GPIO);
+    gpio_reset_pin(POWER_GPIO);
+    gpio_set_direction(ERROR_GPIO, GPIO_MODE_OUTPUT);
+    gpio_set_direction(BLINK_GPIO, GPIO_MODE_OUTPUT);
+    gpio_set_direction(POWER_GPIO, GPIO_MODE_INPUT_OUTPUT);
+    gpio_set_level(ERROR_GPIO, 0);
+    gpio_set_level(BLINK_GPIO, 0);
+    gpio_set_level(POWER_GPIO, 0);
+
+    // LOOP
+    ESP_LOGW(TAG, "******************** START LOOP ********************");
+    for(int i=1;;i++){
+        ESP_LOGI(TAG, "%d) loop", i);
+    
+        gpio_set_level(BLINK_GPIO, i%2);
+
+
+        vTaskDelay( 2000 / portTICK_PERIOD_MS );
+    }
+
+}
