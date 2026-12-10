@@ -1,2 +1,2 @@
-idf_component_register(SRCS "radio.cpp" "main.cpp" 
+idf_component_register(SRCS "wifi.cpp" "radio.cpp" "main.cpp" 
                     INCLUDE_DIRS ".")

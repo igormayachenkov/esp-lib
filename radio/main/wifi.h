@@ -1,0 +1,1 @@
+void startWiFi(const char* ssid, const char* pass, int coreId, int taskPrio);

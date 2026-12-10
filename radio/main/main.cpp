@@ -7,6 +7,7 @@
 #include "esp_log.h"
 #include "rom/ets_sys.h"
 #include "state.h"
+#include "wifi.h"
 #include "radio.h"
 
 static const char *TAG = "main";
@@ -29,6 +30,14 @@ extern "C" void app_main(void)
     gpio_set_level(ERROR_GPIO, 0);
     gpio_set_level(BLINK_GPIO, 0);
     gpio_set_level(POWER_GPIO, 0);
+
+    // WIFI
+    startWiFi(
+        "MGTS_GPON_1178", // SSID 
+        "K1V03ZUV", // pass 
+        1,  // coreId
+        0   // taskPrio
+    );
 
     // RADIO
     Radio radio("radio");

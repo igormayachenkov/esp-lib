@@ -63,7 +63,7 @@ void Radio::init(int coreId, int taskPrio){
 
 void Radio::postState(State &state){
     if(xQueueSend(queue, (void*)&state, 0 ) == pdPASS) 
-        ESP_LOGW(name, "message was sent. queue size: %d",uxQueueMessagesWaiting(queue));
+        ESP_LOGI(name, "message was sent. queue size: %d",uxQueueMessagesWaiting(queue));
     else 
         ESP_LOGE(name, "Failed to post the message. queue size: %d",uxQueueMessagesWaiting(queue));
 }
@@ -72,7 +72,6 @@ void Radio::postState(State &state){
 
 void Radio::task(){
     State state;
-
     while(1){
         if(xQueueReceive(queue,&state, portMAX_DELAY)==pdPASS){
             ESP_LOGI(name, "-> received: {%d, %f}", state.index, state.temperature);
