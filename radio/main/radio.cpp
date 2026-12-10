@@ -2,7 +2,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/idf_additions.h"
-// #include "freertos/queue.h"
+#include "freertos/queue.h"
 // #include "driver/gpio.h"
 // #include "esp_log.h"
 // #include "rom/ets_sys.h"
@@ -23,6 +23,7 @@
 // #include "lwip/err.h"
 // #include "lwip/sys.h"
 
+#include "state.h"
 #include "radio.h"
 
 
@@ -31,17 +32,13 @@
 void taskRadio( void *pvParameters )
 {
     Radio* radio = (Radio*) pvParameters;
-
-    while(1){
-        radio->loop();
-        
-        vTaskDelay( 8000 / portTICK_PERIOD_MS );
-    }
-     vTaskDelete( NULL );
+    radio->task();
+    vTaskDelete( NULL );
 }
 
 Radio::Radio(const char* name){
     this->name = name;
+    queue = xQueueCreate(10, sizeof(State));
 }
 
 void Radio::init(int coreId, int taskPrio){
@@ -64,7 +61,24 @@ void Radio::init(int coreId, int taskPrio){
     }
 }
 
-void Radio::loop(){
-    ESP_LOGI(name, "loop");
+void Radio::postState(State &state){
+    if(xQueueSend(queue, (void*)&state, 0 ) == pdPASS) 
+        ESP_LOGW(name, "message was sent. queue size: %d",uxQueueMessagesWaiting(queue));
+    else 
+        ESP_LOGE(name, "Failed to post the message. queue size: %d",uxQueueMessagesWaiting(queue));
+}
+
+
+
+void Radio::task(){
+    State state;
+
+    while(1){
+        if(xQueueReceive(queue,&state, portMAX_DELAY)==pdPASS){
+            ESP_LOGI(name, "-> received: {%d, %f}", state.index, state.temperature);
+        }
+        
+        vTaskDelay( 3000 / portTICK_PERIOD_MS );
+    }
 }
 

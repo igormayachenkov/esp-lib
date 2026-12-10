@@ -2,10 +2,11 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/idf_additions.h"
-#include "freertos/queue.h"
+//#include "freertos/queue.h"
 #include "driver/gpio.h"
 #include "esp_log.h"
 #include "rom/ets_sys.h"
+#include "state.h"
 #include "radio.h"
 
 static const char *TAG = "main";
@@ -43,9 +44,16 @@ extern "C" void app_main(void)
     // LOOP
     ESP_LOGW(TAG, "******************** START LOOP ********************");
     for(int i=1;;i++){
-        ESP_LOGI(TAG, "%d) loop", i);
-    
+        // Blink
         gpio_set_level(BLINK_GPIO, i%2);
+
+        // New state
+        State state = { .index = i, .temperature=i*11.1f };
+        ESP_LOGI(TAG, "%d) state = {%d, %f}", i, state.index, state.temperature);
+
+        // Post to Radio
+        radio.postState(state);
+
 
         vTaskDelay( 2000 / portTICK_PERIOD_MS );
     }
