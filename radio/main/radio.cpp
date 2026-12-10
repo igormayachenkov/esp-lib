@@ -29,12 +29,23 @@
 
 //-----------------------------------------------------------------------------------------------------
 // THE TASK
-void taskRadio( void *pvParameters )
-{
+void taskRadio( void *pvParameters ){
     Radio* radio = (Radio*) pvParameters;
     radio->task();
     vTaskDelete( NULL );
 }
+
+void Radio::task(){
+    State state;
+    while(1){
+        if(xQueueReceive(queue,&state, portMAX_DELAY)==pdPASS){
+            ESP_LOGI(name, "-> received: {%d, %f}", state.index, state.temperature);
+        }
+        
+        vTaskDelay( 3000 / portTICK_PERIOD_MS );
+    }
+}
+//------------------------------------------------------------------------------------------------------
 
 Radio::Radio(const char* name){
     this->name = name;
@@ -66,18 +77,5 @@ void Radio::postState(State &state){
         ESP_LOGI(name, "message was sent. queue size: %d",uxQueueMessagesWaiting(queue));
     else 
         ESP_LOGE(name, "Failed to post the message. queue size: %d",uxQueueMessagesWaiting(queue));
-}
-
-
-
-void Radio::task(){
-    State state;
-    while(1){
-        if(xQueueReceive(queue,&state, portMAX_DELAY)==pdPASS){
-            ESP_LOGI(name, "-> received: {%d, %f}", state.index, state.temperature);
-        }
-        
-        vTaskDelay( 3000 / portTICK_PERIOD_MS );
-    }
 }
 

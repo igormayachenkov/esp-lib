@@ -122,18 +122,46 @@ const char* ip_event_to_str(ip_event_t event){
 }
 
 //-----------------------------------------------------------------------------------------------------
+// STATE
+bool isWifiConnected(void) {
+    wifi_ap_record_t ap_info;
+    return (esp_wifi_sta_get_ap_info(&ap_info) == ESP_OK);
+}
+
+//-----------------------------------------------------------------------------------------------------
 // THE TASK
-static int s_retry_num = 0;
 void taskWifi( void *pvParameters )
 {
-    for (int i=1;;i++){
-        int coreID = xPortGetCoreID();
-        ESP_LOGI(TAG, "%d) main loop, coreID=%i",i, coreID);
-        if(i==5) {
-            s_retry_num = 1000;
-            esp_wifi_disconnect();
+    int  retryNumber = 0;
+    while (1){
+
+        // Block to wait for handler() to notify this task. 
+        ulTaskNotifyTake( 
+            pdTRUE,       // Clear the notification value before exiting.
+            portMAX_DELAY // Block indefinitely
+        );  
+
+        // Check the connection state
+        if(isWifiConnected()){
+            ESP_LOGW(TAG, "*** connection monitor. CONNECTED, retryNumber: %d  coreID=%i", retryNumber, xPortGetCoreID());
+            // Connected: just clear the retry number
+            retryNumber = 0;
+        }else{
+            ESP_LOGW(TAG, "*** connection monitor. DISCONNECTED, retryNumber: %d  coreID=%i", retryNumber, xPortGetCoreID());
+            // Disconnected: reconnect immediately or after a pause
+            if (retryNumber < 5) {
+                retryNumber++;
+            }else{
+                retryNumber = 0;
+                vTaskDelay(15000.0/portTICK_PERIOD_MS);
+            }
+            esp_wifi_connect();
         }
-        vTaskDelay(5000.0/portTICK_PERIOD_MS);
+
+        // if(i==5) {
+        //     s_retry_num = 1000;
+        //     esp_wifi_disconnect();
+        // }
         //vTaskSuspend( NULL );
     }
 
@@ -141,30 +169,23 @@ void taskWifi( void *pvParameters )
 }
 
 //------------------------------------------------------------------------------------------------------
-
-static void event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* event_data){
-    
-    if(event_base==WIFI_EVENT){
-        ESP_LOGW(TAG, "===> wifi_event %d  %s", event_id, wifi_event_to_str((wifi_event_t)event_id));
-
-        if(event_id == WIFI_EVENT_STA_START || event_id == WIFI_EVENT_STA_DISCONNECTED){ 
-            if (s_retry_num < 5) {
-                esp_wifi_connect();
-                s_retry_num++;
-            }
-        }
-            
-    }else if(event_base==IP_EVENT){
-        ESP_LOGW(TAG, "===> ip_event %d  %s", event_id, ip_event_to_str((ip_event_t)event_id));
+// WIFI EVENT HANDLER
+// works in the system event loop task
+static void wifi_event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* event_data){
+    ESP_LOGW(TAG, "===> wifi_event %d  %s", event_id, wifi_event_to_str((wifi_event_t)event_id));
+    if(event_id == WIFI_EVENT_STA_START || event_id == WIFI_EVENT_STA_DISCONNECTED || event_id == WIFI_EVENT_STA_CONNECTED){ 
+        // Activate the connection task
+        xTaskNotifyGive(taskHandle); // unlock the connection task
     }
-
-
-
+}
+static void ip_event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* event_data){
+    ESP_LOGW(TAG, "===> ip_event %d  %s", event_id, ip_event_to_str((ip_event_t)event_id));
 }
 
 void startWiFi(const char* ssid, const char* pass, int coreId, int taskPrio){
 
-    //Initialize NVS
+    // Init NVS
+    // Non-volatile storage (NVS) library is designed to store key-value pairs in flash.
     esp_err_t ret = nvs_flash_init();
     if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
       ESP_ERROR_CHECK(nvs_flash_erase());
@@ -172,29 +193,39 @@ void startWiFi(const char* ssid, const char* pass, int coreId, int taskPrio){
     }
     ESP_ERROR_CHECK(ret);
 
-
+    // Initialize the underlying TCP/IP stack (typically lwIP) for network interfaces on Espressif chips
     ESP_ERROR_CHECK(esp_netif_init());
 
+    // Create ESP-IDF's shared default event loop, 
+    // which system components (like Wi-Fi) and application code use to post and handle events.
     ESP_ERROR_CHECK(esp_event_loop_create_default());
+
+    // esp_netif_create_default_wifi_sta() is an ESP-IDF function 
+    // that creates and returns a default network interface (esp_netif_t *) 
+    // configured for Wi-Fi Station (STA) mode. It attaches the Wi-Fi driver to the TCP/IP stack and registers default Wi-Fi/IP event 
     esp_netif_create_default_wifi_sta();
 
+    // initializes the Wi-Fi driver, allocates required resources (control structures, 
+    // RX/TX buffers, NVS state), and starts the Wi-Fi task.
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&cfg));
 
+    // Register an event handler callback instance with the default event loop to respond to specific events
     esp_event_handler_instance_t instance_any_id;
     esp_event_handler_instance_t instance_got_ip;
     ESP_ERROR_CHECK(esp_event_handler_instance_register(WIFI_EVENT,
                                                         ESP_EVENT_ANY_ID,
-                                                        &event_handler,
+                                                        &wifi_event_handler,
                                                         NULL,
                                                         &instance_any_id));
     ESP_ERROR_CHECK(esp_event_handler_instance_register(IP_EVENT,
                                                         IP_EVENT_STA_GOT_IP,
-                                                        &event_handler,
+                                                        &ip_event_handler,
                                                         NULL,
                                                         &instance_got_ip));
 
     //--------------------------------------------------------------------------------------------------                                                    
+    // Config and start wifi station
     wifi_sta_config_t sta={};
     strcpy((char*)sta.ssid,     ssid);
     strcpy((char*)sta.password, pass);
@@ -203,7 +234,6 @@ void startWiFi(const char* ssid, const char* pass, int coreId, int taskPrio){
     strcpy((char*)sta.sae_h2e_identifier, "");
     sta.disable_wpa3_compatible_mode = 0;
     wifi_config_t wifi_config = { .sta = sta };
-    //---------------------------------------------------------------------------------------------------
 
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA) );
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_config) );
