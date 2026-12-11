@@ -32,12 +32,12 @@ extern "C" void app_main(void)
     gpio_set_level(POWER_GPIO, 0);
 
     // WIFI
-    startWiFi(
+    initWiFi(
         "MGTS_GPON_1178", // SSID 
-        "K1V03ZUV", // pass 
-        1,  // coreId
-        0   // taskPrio
+        "K1V03ZUV",       // password 
+        60 // reconnection_interval_seconds
     );
+    //connectWiFi();
 
     // RADIO
     Radio radio("radio");
@@ -56,12 +56,16 @@ extern "C" void app_main(void)
         // Blink
         gpio_set_level(BLINK_GPIO, i%2);
 
+        // WiFi
+        if(i==10) connectWiFi();
+        if(i==30) disconnectWiFi();
+
         // New state
         State state = { .index = i, .temperature=i*11.1f };
         ESP_LOGI(TAG, "%d) state = {%d, %f}", i, state.index, state.temperature);
 
         // Post to Radio
-        radio.postState(state);
+//        radio.postState(state);
 
 
         vTaskDelay( 2000 / portTICK_PERIOD_MS );

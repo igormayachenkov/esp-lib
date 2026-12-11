@@ -17,6 +17,7 @@
 #include "esp_system.h"
 #include "esp_wifi.h"
 #include "esp_wifi_types.h"
+#include "esp_timer.h"
 #include "esp_event.h"
 #include "esp_log.h"
 #include "nvs_flash.h"
@@ -121,69 +122,83 @@ const char* ip_event_to_str(ip_event_t event){
 
 }
 
-//-----------------------------------------------------------------------------------------------------
-// STATE
 bool isWifiConnected(void) {
     wifi_ap_record_t ap_info;
     return (esp_wifi_sta_get_ap_info(&ap_info) == ESP_OK);
 }
 
-//-----------------------------------------------------------------------------------------------------
-// THE TASK
-void taskWifi( void *pvParameters )
-{
-    int  retryNumber = 0;
-    while (1){
+//------------------------------------------------------------------------------------------------------
+// STATE
+static bool isStarted      = false;
+static bool isConnected    = false;
+static bool keepConnection = false;
+static int  retryNumber    = 0;
+static uint16_t reconnectionInterval = 60; // seconds
 
-        // Block to wait for handler() to notify this task. 
-        ulTaskNotifyTake( 
-            pdTRUE,       // Clear the notification value before exiting.
-            portMAX_DELAY // Block indefinitely
-        );  
+//------------------------------------------------------------------------------------------------------
+// RECONNECTION TIMER
+static esp_timer_handle_t timer = NULL;
+static void oneshot_callback(void *arg){
+    int64_t now = esp_timer_get_time();
+    ESP_LOGW(TAG, "One-shot timer fired at %lld us (arg=%s)", now, (const char *)arg);
+    if(keepConnection) esp_wifi_connect();
+}
+const esp_timer_create_args_t timer_args = {
+    .callback = &oneshot_callback,
+    .arg = (void*)"hello",
+    .dispatch_method=ESP_TIMER_TASK,
+    .name = "my_oneshot_timer",
+    .skip_unhandled_events=true     //!< Setting to skip unhandled events in light sleep for periodic timers
+};
 
-        // Check the connection state
-        if(isWifiConnected()){
-            ESP_LOGW(TAG, "*** connection monitor. CONNECTED, retryNumber: %d  coreID=%i", retryNumber, xPortGetCoreID());
-            // Connected: just clear the retry number
-            retryNumber = 0;
-        }else{
-            ESP_LOGW(TAG, "*** connection monitor. DISCONNECTED, retryNumber: %d  coreID=%i", retryNumber, xPortGetCoreID());
-            // Disconnected: reconnect immediately or after a pause
-            if (retryNumber < 5) {
-                retryNumber++;
-            }else{
-                retryNumber = 0;
-                vTaskDelay(15000.0/portTICK_PERIOD_MS);
-            }
-            esp_wifi_connect();
-        }
 
-        // if(i==5) {
-        //     s_retry_num = 1000;
-        //     esp_wifi_disconnect();
-        // }
-        //vTaskSuspend( NULL );
-    }
-
-    vTaskDelete( NULL );
+//------------------------------------------------------------------------------------------------------
+// Connect / Disconnect
+void connectWiFi(){
+    keepConnection = true;
+    if(isStarted) esp_wifi_connect();
+}
+void disconnectWiFi(){
+    keepConnection = false;
+    if(isStarted) esp_wifi_disconnect();
 }
 
 //------------------------------------------------------------------------------------------------------
-// WIFI EVENT HANDLER
+// WIFI EVENT HANDLERs
 // works in the system event loop task
 static void wifi_event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* event_data){
     ESP_LOGW(TAG, "===> wifi_event %d  %s", event_id, wifi_event_to_str((wifi_event_t)event_id));
-    if(event_id == WIFI_EVENT_STA_START || event_id == WIFI_EVENT_STA_DISCONNECTED || event_id == WIFI_EVENT_STA_CONNECTED){ 
-        // Activate the connection task
-        xTaskNotifyGive(taskHandle); // unlock the connection task
-    }
+    if(event_id == WIFI_EVENT_STA_START ){
+        isStarted = true;
+        isConnected = false;
+        if(keepConnection)
+            esp_wifi_connect();
+    }else if(event_id == WIFI_EVENT_STA_DISCONNECTED){
+        isConnected = false;
+        if(keepConnection){
+            retryNumber++;
+            if (retryNumber < 3) {
+                esp_wifi_connect();
+            }else{
+                retryNumber = 0;
+                // Start reconnection timer
+                ESP_ERROR_CHECK(esp_timer_start_once(timer, reconnectionInterval*1000000)); // us
+                ESP_LOGW(TAG, "Started one-shot timer at %lld us", esp_timer_get_time());
+            }
+        }
+    } // else if(event_id == WIFI_EVENT_STA_CONNECTED) - isConnected can be set here
 }
 static void ip_event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* event_data){
     ESP_LOGW(TAG, "===> ip_event %d  %s", event_id, ip_event_to_str((ip_event_t)event_id));
+    // Set connected state
+    isConnected = true;
+    retryNumber = 0;
 }
 
-void startWiFi(const char* ssid, const char* pass, int coreId, int taskPrio){
-
+//------------------------------------------------------------------------------------------------------
+// INIT
+void initWiFi(const char* ssid, const char* pass, uint16_t reconnection_interval_seconds){
+    reconnectionInterval = reconnection_interval_seconds;
     // Init NVS
     // Non-volatile storage (NVS) library is designed to store key-value pairs in flash.
     esp_err_t ret = nvs_flash_init();
@@ -240,20 +255,6 @@ void startWiFi(const char* ssid, const char* pass, int coreId, int taskPrio){
     ESP_ERROR_CHECK(esp_wifi_start() );
 
     //-----------------------------------------------------------------------
-    // Create monitor task
-    BaseType_t result = xTaskCreatePinnedToCore(
-        taskWifi,       /* Function that implements the task. */
-        "wifi-connector",/* Text name for the task. */
-        4096,            /* Stack size in words, not bytes. */
-        NULL,    /* Parameter passed into the task. */
-        tskIDLE_PRIORITY+taskPrio,/* Priority at which the task is created. */
-        &taskHandle, // Used to pass back a handle by which the created task can be referenced.
-        coreId //core ID
-    );      
-    if( result == pdPASS )  ESP_LOGI(TAG, "Task WiFi created");
-    else{
-        ESP_LOGE(TAG, "Task WiFi NOT created, result: %d", result);
-        //throw Error::E_create_task_failed;
-    }
-
+    // Create reconnection timer
+    ESP_ERROR_CHECK(esp_timer_create(&timer_args, &timer));
 }
