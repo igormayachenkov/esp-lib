@@ -38,11 +38,10 @@ void taskRadio( void *pvParameters ){
 
 void Radio::task(){
     //State state;
-    char str[33];
-    unsigned char data[13];
+    char str[32];
     while(1){
-        if(xQueueReceive(queue, data, portMAX_DELAY)==pdPASS){
-            dataConverter.toString(data, str);
+        if(xQueueReceive(queue, (void*)&msgBuffer, portMAX_DELAY)==pdPASS){
+            msgBuffer.toString(str);
             ESP_LOGI(name, "-> received: '%s'", str);
         }
         
@@ -51,9 +50,10 @@ void Radio::task(){
 }
 //------------------------------------------------------------------------------------------------------
 
-Radio::Radio(const char* name, int sizeofData,  DataConverter& conv):dataConverter(conv){
+Radio::Radio(const char* name, Message& messageBuffer, int sizeofMessage):msgBuffer(messageBuffer){
     this->name = name;
-    queue = xQueueCreate(10, sizeofData);
+    queue = xQueueCreate(10, sizeofMessage);
+
 }
 
 void Radio::init(int coreId, int taskPrio){
@@ -76,8 +76,8 @@ void Radio::init(int coreId, int taskPrio){
     }
 }
 
-void Radio::postState(State &state){
-    if(xQueueSend(queue, (void*)&state, 0 ) == pdPASS) 
+void Radio::postState(void* state){
+    if(xQueueSend(queue, state, 0 ) == pdPASS) 
         ESP_LOGI(name, "message was sent. queue size: %d",uxQueueMessagesWaiting(queue));
     else 
         ESP_LOGE(name, "Failed to post the message. queue size: %d",uxQueueMessagesWaiting(queue));

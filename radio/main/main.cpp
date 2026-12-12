@@ -17,11 +17,12 @@ static gpio_num_t ERROR_GPIO = GPIO_NUM_32;
 static gpio_num_t BLINK_GPIO = GPIO_NUM_33;
 static gpio_num_t POWER_GPIO = GPIO_NUM_13;
 
-class StateConverter: public DataConverter{
+class State: public Message{
     public:
-        void toString(void* data, char* string) override {
-            State* state = (State*)data;
-            sprintf(string,"%i %f",state->index, state->temperature);
+        int   index;
+        float temperature;
+        void toString(char* string) override {
+            sprintf(string,"%i %f",index, temperature);
         }
 };
 
@@ -49,8 +50,8 @@ extern "C" void app_main(void)
     //connectWiFi();
 
     // RADIO
-    StateConverter conv;
-    Radio radio("radio", sizeof(State), conv);
+    State stateBuf;
+    Radio radio("radio", stateBuf, sizeof(State));
     try{
         radio.init(
             1, // core ID
@@ -71,11 +72,13 @@ extern "C" void app_main(void)
         // if(i==30) disconnectWiFi();
 
         // New state
-        State state = { .index = i, .temperature=i*11.1f };
+        State state; 
+        state.index = i;
+        state.temperature = i*11.1f;
         ESP_LOGI(TAG, "%d) state = {%d, %f}", i, state.index, state.temperature);
 
         // Post to Radio
-        radio.postState(state);
+        radio.postState(&state);
 
 
         vTaskDelay( 2000 / portTICK_PERIOD_MS );

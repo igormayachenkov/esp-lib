@@ -1,12 +1,12 @@
-class DataConverter{
+class Message{
     public:
-        virtual void toString(void* data, char* string)=0;
+        virtual void toString(char* string)=0;
 };
 
 class Radio{
     private:
         const char* name;
-        DataConverter& dataConverter;
+        Message& msgBuffer;
         QueueHandle_t queue;
     public:
         typedef enum {
@@ -14,8 +14,8 @@ class Radio{
             E_create_task_failed    = 1,
         } Error;
 
-        Radio(const char* name, int sizeofData, DataConverter& dataConverter);
+        Radio(const char* name, Message& messageBuffer, int sizeofMessage);
         void init(int coreId, int taskPrio);
         void task();
-        void postState(State &state);
+        void postState(void* state);
 };
