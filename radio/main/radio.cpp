@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/idf_additions.h"
@@ -36,10 +37,13 @@ void taskRadio( void *pvParameters ){
 }
 
 void Radio::task(){
-    State state;
+    //State state;
+    char str[33];
+    unsigned char data[13];
     while(1){
-        if(xQueueReceive(queue,&state, portMAX_DELAY)==pdPASS){
-            ESP_LOGI(name, "-> received: {%d, %f}", state.index, state.temperature);
+        if(xQueueReceive(queue, data, portMAX_DELAY)==pdPASS){
+            dataConverter.toString(data, str);
+            ESP_LOGI(name, "-> received: '%s'", str);
         }
         
         vTaskDelay( 3000 / portTICK_PERIOD_MS );
@@ -47,9 +51,9 @@ void Radio::task(){
 }
 //------------------------------------------------------------------------------------------------------
 
-Radio::Radio(const char* name){
+Radio::Radio(const char* name, int sizeofData,  DataConverter& conv):dataConverter(conv){
     this->name = name;
-    queue = xQueueCreate(10, sizeof(State));
+    queue = xQueueCreate(10, sizeofData);
 }
 
 void Radio::init(int coreId, int taskPrio){

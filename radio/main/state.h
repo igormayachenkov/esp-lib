@@ -4,3 +4,4 @@ struct State
     int   index;
     float temperature;
 };
+
