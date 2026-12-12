@@ -7,8 +7,9 @@
 #include "driver/gpio.h"
 #include "esp_log.h"
 #include "rom/ets_sys.h"
-#include "state.h"
+
 #include "wifi.h"
+#include "state.h"
 #include "radio.h"
 
 static const char *TAG = "main";
@@ -16,15 +17,6 @@ static const char *TAG = "main";
 static gpio_num_t ERROR_GPIO = GPIO_NUM_32;
 static gpio_num_t BLINK_GPIO = GPIO_NUM_33;
 static gpio_num_t POWER_GPIO = GPIO_NUM_13;
-
-class State: public Message{
-    public:
-        int   index;
-        float temperature;
-        void toString(char* string) override {
-            sprintf(string,"%i %f",index, temperature);
-        }
-};
 
 extern "C" void app_main(void)
 {
@@ -50,14 +42,13 @@ extern "C" void app_main(void)
     //connectWiFi();
 
     // RADIO
-    State stateBuf;
-    Radio radio("radio", stateBuf, sizeof(State));
+    Radio<State> radio("radio");
     try{
         radio.init(
             1, // core ID
             10 // task prio
         );
-    }catch(Radio::Error e){
+    }catch(Radio<State>::Error e){
         ESP_LOGE(TAG, "Radio initialization error: %d", e);
     }
 
