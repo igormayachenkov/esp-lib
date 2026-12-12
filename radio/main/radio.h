@@ -1,15 +1,18 @@
+#include "connection.h"
+
 template <class T>
 class Radio{
     private:
         const char* name;
-        QueueHandle_t queue;
+        Connection& connection;
+        QueueHandle_t queue;        
     public:
         typedef enum {
             E_radio_OK              = 0,
             E_create_task_failed    = 1,
         } Error;
 
-        Radio(const char* name){
+        Radio(const char* name, Connection& conn) : connection(conn){
             this->name = name;
             queue = xQueueCreate(10, sizeof(T));
         }
@@ -42,11 +45,16 @@ class Radio{
         }
         void task(){
             T msg;
-            char str[32];
+            char request[32];
+            char response[32];
             while(1){
+                // Get a new message (blocking)
                 if(xQueueReceive(queue, (void*)&msg, portMAX_DELAY)==pdPASS){
-                    msg.toString(str);
-                    ESP_LOGI(name, "-> received: '%s'", str);
+                    msg.toString(request);
+                    ESP_LOGI(name, "-> message to send: '%s'", request);
+
+                    // Send/receive by network socket
+                    connection.send_receive(request,response);
                 }
                 
                 vTaskDelay( 3000 / portTICK_PERIOD_MS );

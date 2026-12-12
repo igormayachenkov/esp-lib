@@ -34,15 +34,18 @@ extern "C" void app_main(void)
     gpio_set_level(POWER_GPIO, 0);
 
     // WIFI
-    // initWiFi(
-    //     "MGTS_GPON_1178", // SSID 
-    //     "K1V03ZUV",       // password 
-    //     60 // reconnection_interval_seconds
-    // );
-    //connectWiFi();
+    initWiFi(
+        "MGTS_GPON_1178", // SSID 
+        "K1V03ZUV",       // password 
+        60 // reconnection_interval_seconds
+    );
+    connectWiFi();
 
-    // RADIO
-    Radio<State> radio("radio");
+    // BACKEND CONNECTION
+    Connection connection("188.120.249.76",8888);
+
+    // RADIO MAN (sender)
+    Radio<State> radio("radio", connection);
     try{
         radio.init(
             1, // core ID
@@ -52,6 +55,8 @@ extern "C" void app_main(void)
         ESP_LOGE(TAG, "Radio initialization error: %d", e);
     }
 
+    vTaskDelay( 2000 / portTICK_PERIOD_MS );
+
     // LOOP
     ESP_LOGW(TAG, "******************** START LOOP ********************");
     for(int i=1;;i++){
@@ -60,7 +65,7 @@ extern "C" void app_main(void)
 
         // WiFi
         // if(i==10) connectWiFi();
-        // if(i==30) disconnectWiFi();
+        if(i==10) disconnectWiFi();
 
         // New state
         State state; 
